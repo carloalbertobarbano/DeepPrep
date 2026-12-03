@@ -237,6 +237,12 @@ if __name__ == '__main__':
             fieldmap_id=fieldmap_id,
         )
         bold_wf.name = 'bold_wf'
+        if multiecho:
+            # Drop fMRIPrep's T2* report: its histogram reads tissue labels that the
+            # segmentation passed by DeepPrep does not have, and fails.
+            bold_wf.remove_nodes([bold_wf.get_node(name) for name in
+                                  ('t2s_reporting_wf', 'ds_report_t2scomp', 'ds_report_t2star_hist')
+                                  if bold_wf.get_node(name) is not None])
 
         from niworkflows.engine.workflows import LiterateWorkflow as Workflow
         workflow = Workflow(name=f'{bold_id}_wf')
