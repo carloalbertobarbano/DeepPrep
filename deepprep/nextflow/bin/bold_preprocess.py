@@ -357,6 +357,19 @@ if __name__ == '__main__':
             (confounds_dir_path / f'{bold_id}_bold_mcf.nii.gz_rel.rms').unlink()
         (confounds_dir_path / f'{bold_id}_bold_mcf.nii.gz_rel.rms').symlink_to(rel_file)
 
+        if multiecho:
+            # The combined series lose the TR in their NIfTI header (tedana writes 1 s);
+            # restore it from the first echo on the T1w-space output.
+            import nibabel as nib
+            tr = nib.load(bold_series[0]).header.get_zooms()[3]
+            for out_file in (Path(args.bold_preprocess_dir) / args.subject_id).glob(
+                    f'**/func/{bold_id}_space-*_desc-preproc_bold.nii.gz'):
+                img = nib.load(out_file)
+                if img.ndim == 4 and abs(img.header.get_zooms()[3] - tr) > 1e-3:
+                    img.header.set_zooms(img.header.get_zooms()[:3] + (tr,))
+                    img.header.set_xyzt_units(t='sec')
+                    nib.save(nib.Nifti1Image(img.get_fdata(dtype='float32'), img.affine, img.header), out_file)
+
         # get mcflirt result file
         mcflirt_node_name = ''
         for node_name in workflow.list_node_names():

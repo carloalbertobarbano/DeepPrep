@@ -272,9 +272,11 @@ if __name__ == '__main__':
         bold_orig = nib.load(Path(args.work_dir) / 'confounds' / args.subject_id / args.bold_id /
                              f'{args.bold_id}_boldresampled.nii.gz')
         matrix = np.tile(np.eye(4), (bold_orig.shape[3], 1, 1))
+        # the combined series has no TR in its header; take it from the first echo
+        bold_orig_header = nib.load(data[2]).header.copy()
     else:
         bold_orig = nib.load(bold_file)
-    bold_orig_header = bold_orig.header.copy()
+        bold_orig_header = bold_orig.header.copy()
     ras2vox_bold = np.linalg.inv(bold_orig.affine)
     ras2vox_A, ras2vox_b = affine_to_3x3(ras2vox_bold)
 
