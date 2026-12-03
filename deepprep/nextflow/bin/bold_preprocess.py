@@ -1,6 +1,7 @@
 #! /usr/bin/env python3
 import argparse
 import os
+import re
 import shutil
 from pathlib import Path
 import json
@@ -193,11 +194,18 @@ if __name__ == '__main__':
     else:  # run preproc
         with open(args.bold_series[0], 'r') as f:
             data = f.readlines()
-        data = [i.strip() for i in data]
+        data = [i.strip() for i in data if i.strip()]
+        # Single-echo run: line 2 is the BOLD file. Multi-echo run (see
+        # bold_get_bold_file_in_bids.py): line 2 is the run's name without the echo
+        # entity, then the echo files, shortest echo time first. fMRIPrep's BOLD
+        # workflow then estimates head motion once (on the first echo), resamples
+        # every echo with it, fits T2* and combines the echoes (tedana t2smap).
         bold_file = data[1]
+        bold_series = data[2:] if len(data) > 2 else [bold_file]
+        multiecho = len(bold_series) > 1
         bold_id = os.path.basename(bold_file).split('_bold')[0]
 
-        fieldmap_id = estimator_map.get(bold_file)
+        fieldmap_id = estimator_map.get(bold_series[0])
 
         from nipype.pipeline import engine as pe
         from nipype.interfaces import utility as niu
@@ -224,7 +232,7 @@ if __name__ == '__main__':
         inputnode.inputs.fsnative2t1w_xfm = fsnative2t1w_xfm
 
         bold_wf = init_bold_wf(
-            bold_series=[bold_file],
+            bold_series=bold_series,
             precomputed={},
             fieldmap_id=fieldmap_id,
         )
@@ -318,8 +326,13 @@ if __name__ == '__main__':
         # prepare inputs for confounds_v2
         confounds_dir_path = work_dir.parent / 'confounds' / args.subject_id / bold_id
         confounds_dir_path.mkdir(parents=True, exist_ok=True)
-        boldref_dir = base_dir / f'{bold_id}_wf' / 'bold_wf' / 'bold_native_wf' / 'boldref_bold'
-        boldresampled_file = sorted(boldref_dir.glob('sub-*resampled.nii.gz'))[0]
+        native_dir = base_dir / f'{bold_id}_wf' / 'bold_wf' / 'bold_native_wf'
+        if multiecho:
+            # The native BOLD is the optimal combination of the echoes (one boldref_bold
+            # node per echo feeds it), as fMRIPrep uses for its confounds.
+            boldresampled_file = sorted((native_dir / 'bold_t2smap_wf').glob('**/*optcom*bold.nii.gz'))[0]
+        else:
+            boldresampled_file = sorted((native_dir / 'boldref_bold').glob('sub-*resampled.nii.gz'))[0]
         if (confounds_dir_path / f'{bold_id}_boldresampled.nii.gz').exists():
             (confounds_dir_path / f'{bold_id}_boldresampled.nii.gz').unlink()
         (confounds_dir_path / f'{bold_id}_boldresampled.nii.gz').symlink_to(boldresampled_file)
@@ -349,7 +362,8 @@ if __name__ == '__main__':
         func_path = get_bold_func_path(args.subject_id, args.bold_preprocess_dir, bold_file)
         for mcflirt_file in mcflirt_node_path.glob(f'{bold_id}*mcf*'):
             if mcflirt_file.is_file():
-                shutil.copyfile(mcflirt_file, func_path / mcflirt_file.name)
+                # multi-echo: motion is estimated on the first echo; name it after the run
+                shutil.copyfile(mcflirt_file, func_path / re.sub(r'_echo-[0-9]+', '', mcflirt_file.name))
         # output
         # _bold_mcf.nii_rel.rms
         # _bold_mcf.nii_abs.rms

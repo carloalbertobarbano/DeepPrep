@@ -1,5 +1,6 @@
 #! /usr/bin/env python3
 import os
+import re
 import argparse
 import bids
 
@@ -54,10 +55,30 @@ if __name__ == '__main__':
         else:
             continue
     for subject_id, bold_files in zip(sorted(bold_subject_ids), sorted(filter_bold_filess)):
+        # The echoes of a multi-echo run are one run: they are preprocessed together
+        # and combined (optimal combination) instead of being processed one by one.
+        runs = {}
         for bold_file in bold_files:
             if os.path.basename(bold_file).split('_')[0] in bold_subject_ids:
-                bold_id = os.path.basename(bold_file).split('_bold')[0]
-                with open(f'{bold_id}', 'w') as f:
-                    f.write(subject_id + '\n')
-                    f.writelines(bold_file)
+                runs.setdefault(re.sub(r'_echo-[0-9]+', '', bold_file), []).append(bold_file)
+        for run_file, echo_files in runs.items():
+            if len(echo_files) == 2:
+                # fMRIPrep needs at least three echoes to fit T2*: keep each echo as its own run
+                for echo_file in echo_files:
+                    with open(os.path.basename(echo_file).split('_bold')[0], 'w') as f:
+                        f.write(subject_id + '\n' + echo_file)
+                continue
+            bold_id = os.path.basename(run_file).split('_bold')[0]
+            with open(f'{bold_id}', 'w') as f:
+                f.write(subject_id + '\n')
+                if len(echo_files) == 1:
+                    f.writelines(echo_files[0])
+                else:
+                    # Multi-echo: line 2 is the run's name without the echo entity (not a
+                    # file on disk; downstream steps use it to look up the run's outputs),
+                    # then the echo files, shortest echo time first.
+                    echo_files = sorted(echo_files, key=lambda p: (
+                        layout.get_metadata(p).get('EchoTime', 0),
+                        int(re.search(r'_echo-([0-9]+)', p).group(1))))
+                    f.write('\n'.join([run_file] + echo_files))
 

@@ -167,8 +167,13 @@ if __name__ == '__main__':
     # load the original BOLD
     with open(args.subject_boldfile_txt_bold, 'r') as f:
         data = f.readlines()
-    data = [i.strip() for i in data]
+    data = [i.strip() for i in data if i.strip()]
     bold_file = data[1]
+    # Multi-echo run (see bold_get_bold_file_in_bids.py): line 2 is the run's name without
+    # the echo entity, then the echo files. bold_preprocess.py combined the echoes in the
+    # BOLD reference space after head-motion and distortion correction, so that series is
+    # resampled here with only the BOLD-to-T1w and T1w-to-template transforms.
+    multiecho = len(data) > 2
 
     # get the coreg.xfm
     update_entities = {'desc': 'coreg', 'suffix': 'xfm', 'extension': '.txt'}
@@ -187,7 +192,7 @@ if __name__ == '__main__':
     output_path = Path(coreg_xfm.parent) / f'{args.bold_id}_space-{args.template_space}_res-{args.template_resolution}_desc-preproc_bold.nii.gz'
     boldref_path = Path(coreg_xfm.parent) / f'{args.bold_id}_space-{args.template_space}_res-{args.template_resolution}_boldref.nii.gz'
 
-    if args.bold_sdc.upper() == 'TRUE':
+    if args.bold_sdc.upper() == 'TRUE' and not multiecho:
         args.bold_sdc = True
     else:
         args.bold_sdc = False
@@ -263,7 +268,12 @@ if __name__ == '__main__':
     ).from_filename(hmc_xfm)
     matrix = struct.to_ras(reference=args.reference, moving=args.moving)
 
-    bold_orig = nib.load(bold_file)
+    if multiecho:
+        bold_orig = nib.load(Path(args.work_dir) / 'confounds' / args.subject_id / args.bold_id /
+                             f'{args.bold_id}_boldresampled.nii.gz')
+        matrix = np.tile(np.eye(4), (bold_orig.shape[3], 1, 1))
+    else:
+        bold_orig = nib.load(bold_file)
     bold_orig_header = bold_orig.header.copy()
     ras2vox_bold = np.linalg.inv(bold_orig.affine)
     ras2vox_A, ras2vox_b = affine_to_3x3(ras2vox_bold)
