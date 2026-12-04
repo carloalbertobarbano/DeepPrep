@@ -106,7 +106,7 @@ process anat_motioncor {
     cpus 1
     memory { 1.GB * (task.attempt ** 2) }
 
-    errorStrategy { task.exitStatus in 137..140 ? 'retry' : 'terminate' }
+    errorStrategy { task.exitStatus in 137..140 ? 'retry' : 'ignore' }
     maxRetries 3
 
     input:  // https://www.nextflow.io/docs/latest/process.html#inputs
@@ -120,7 +120,7 @@ process anat_motioncor {
 
     script:
     """
-    recon-all -sd ${subjects_dir} -subject ${subject_id} -motioncor -threads ${fsthreads} -itkthreads ${fsthreads} -no-isrunning
+    recon-all -sd ${subjects_dir} -subject ${subject_id} -motioncor -cw256 -threads ${fsthreads} -itkthreads ${fsthreads} -no-isrunning
     """
 }
 
@@ -2122,7 +2122,7 @@ process bold_transform_chain {
     cpus 4
     memory { 4.GB * task.attempt }
 
-    errorStrategy { task.exitStatus in 137..140 ? 'retry' : 'terminate' }
+    errorStrategy { task.exitStatus in 137..140 ? 'retry' : 'ignore' }
     maxRetries 3
 
     input:
@@ -2297,7 +2297,7 @@ process bold_bold_cifti {
     cpus 4
     memory { 2.GB * (task.attempt ** 2) }
 
-    errorStrategy { task.exitStatus in 137..140 ? 'retry' : 'terminate' }
+    errorStrategy { task.exitStatus in 137..140 ? 'retry' : 'ignore' }
     maxRetries 3
 
     input:
